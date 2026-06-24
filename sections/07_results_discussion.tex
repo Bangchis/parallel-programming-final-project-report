@@ -22,7 +22,7 @@ MPI tiled & 5x4 & 300 & 54.764 & 8.383 & 8.682 & 0.514 & 7.812 \\
 
 Table~\ref{tab:accuracy} reports the official 300-frame runtimes for the baseline and tile-splitting configurations. The 1x1 baseline is not tile-parallel, so it cannot use the extra MPI work units created by spatial splitting and is slower than the 4x3 MPI tiled run despite having fewer detector calls. Among the MPI tiled configurations, runtime generally increases from 2x2 to 4x3 to 5x4 because each frame creates more tile tasks and rank 0 must merge more intermediate detections. This increase is not linear in the number of tiles: 2x2 uses fewer tasks, but each tile has a larger resolution and therefore the per-tile inference cost remains significant. The 2x2 configuration has the same MAE, RMSE, percent error, and predicted average count as the single-machine baseline, meaning moderate tiling preserves detector behavior on this subset. Finer grids slightly degrade accuracy: MAE rises to 8.223 for 4x3 and 8.383 for 5x4, while the predicted average count falls from 8.223 to 7.812. This suggests that aggressive tiling introduces border effects, reduced image context, and imperfect duplicate handling near tile boundaries.
 
-\section{Input-Size Selection}
+\section{Input-Size Selection}\label{sec:input-size-selection}
 This experiment chooses the main workload size required by the course. Here, ``Frames'' means the number of video frames processed in one run, not the number of videos. The table should be read as input-size selection rather than a perfectly controlled scaling experiment, because the compact quick tests use a 4x3 grid while the longer runs use the final 5x4 grid.
 
 \begin{table}[H]
@@ -32,7 +32,7 @@ This experiment chooses the main workload size required by the course. Here, ``F
 \small
 \begin{tabularx}{\textwidth}{C{0.9cm} C{0.8cm} C{0.9cm} C{1.2cm} C{1.7cm} C{1.7cm} C{1.4cm} X}
 \toprule
-Frames & \(P\) & Grid & Tasks & Runtime with comm. (s) & Runtime without comm. (s) & ms/task & Selection note \\
+Frames & \(P\) & Grid & Tasks & Runtime with comm. (s) & Compute-oriented (s) & ms/task & Selection note \\
 \midrule
 30 & 12 & 4x3 & 360 & 9.165 & 2.999 & 25.46 & Compact quick test \\
 60 & 12 & 4x3 & 720 & 12.570 & 6.801 & 17.46 & Compact quick test \\
@@ -69,7 +69,7 @@ Frames & \(P\) & Grid & Tasks & Runtime with comm. (s) & Runtime without comm. (
     (30,2.999) (60,6.801) (100,11.596) (150,17.103)
     (300,49.156) (600,114.352) (1200,128.122)
 };
-\legend{with communication, without communication}
+\legend{with communication, compute-oriented}
 \end{axis}
 \end{tikzpicture}
 \caption{Runtime versus input size. The 600-frame workload is the first measured case inside the required 120--180 second interval.}
@@ -83,7 +83,7 @@ This experiment asks whether finer tile granularity creates a more balanced work
 
 \begin{table}[H]
 \centering
-\caption{YOLO granularity and load balance with weighted 6/4/2 placement}
+\caption{YOLO granularity and load balance with weighted 4/6/2 placement}
 \label{tab:granularity}
 \scriptsize
 \begin{tabularx}{\textwidth}{L{1.2cm} C{0.8cm} C{1.0cm} C{1.2cm} C{1.4cm} C{1.5cm} C{1.5cm} C{1.1cm} X}
@@ -107,7 +107,7 @@ Grid & \(P\) & Tasks & Task/rank & Max comp. & Comm. & Comm/task & Idle gap & Ba
 
 Increasing the tile grid increases the number of frame-tile tasks from 150 at 1x1 to 3000 at 5x4. This gives the scheduler more work units, but total communication also rises from 10.674 seconds to 51.790 seconds and the master must merge more intermediate detections. The idle-gap indicator remains 0.235 under the weighted placement, so the result supports two claims: weighted placement can keep the workload balanced, but finer granularity is not automatically faster because communication and post-processing overhead also increase. Figure~\ref{fig:granularity-rank-stacked} shows why the load-balance check must inspect process-level timing rather than only total runtime.
 
-\section{Speedup and Efficiency}
+\section{Speedup and Efficiency}\label{sec:speedup}
 The speedup experiment uses the selected input size doubled to \(2N=1200\) frames and applies weighted static placement for the multi-rank runs. This keeps the process distribution consistent with the heterogeneous cluster: stronger machines receive more ranks, while the slower machine receives fewer ranks.
 
 \begin{table}[H]
@@ -116,7 +116,7 @@ The speedup experiment uses the selected input size doubled to \(2N=1200\) frame
 \label{tab:speedup}
 \begin{tabularx}{\textwidth}{C{1.0cm} C{2.4cm} C{2.5cm} C{2.0cm} C{1.8cm} X}
 \toprule
-\(P\) & Runtime with comm. (s) & Runtime without comm. (s) & Wall speedup & Efficiency & Note \\
+\(P\) & Runtime with comm. (s) & Compute-oriented (s) & Wall speedup & Efficiency & Note \\
 \midrule
 1 & 345.677 & 342.467 & 1.000 & 1.000 & Baseline \\
 2 & 201.111 & 205.100 & 1.719 & 0.859 & Weighted placement \\
@@ -151,7 +151,7 @@ The speedup experiment uses the selected input size doubled to \(2N=1200\) frame
 \addplot[color=red!70!black, mark=square*] coordinates {
     (1,342.467) (2,205.100) (4,181.289) (8,146.204) (12,128.122)
 };
-\legend{with comm., without comm.}
+\legend{with comm., compute-oriented}
 \end{axis}
 \end{tikzpicture}
 \caption{Runtime by process count}
@@ -216,7 +216,7 @@ This experiment tests whether equal rank placement is appropriate on the heterog
 \label{tab:weighted}
 \begin{tabularx}{\textwidth}{L{2.8cm} L{2.6cm} C{2.1cm} C{2.3cm} C{1.5cm} X}
 \toprule
-Placement & Distribution & Runtime with comm. (s) & Runtime without comm. (s) & Idle gap & Balance \\
+Placement & Distribution & Runtime with comm. (s) & Compute-oriented (s) & Idle gap & Balance \\
 \midrule
 Uniform & 4/4/4 & 40.619 & 36.522 & 0.466 & Not balanced \\
 Weighted & 3/6/3 & 34.712 & 30.339 & 0.371 & Not balanced \\
@@ -228,7 +228,7 @@ Weighted & 4/6/2 & 29.581 & 27.484 & 0.235 & Balanced \\
 Weighted placement is the strongest load-balancing result in the report. Uniform 4/4/4 placement has a higher idle gap and fails the 0.25 balance criterion. Moving to weighted placements improves runtime and idle gap because stronger machines receive more MPI ranks while the slower machine receives fewer ranks. The best measured placement is 4/6/2, which reduces the idle gap below the balance threshold. This supports the claim that processor assignment matters: equal rank counts are not necessarily fair when hosts have different throughput.
 
 \section{Non-Blocking Gather Evaluation}
-The final optimization branch keeps the same static task mapping and YOLO inference logic, but replaces the blocking result collection with a two-phase non-blocking gather. The purpose of this experiment is to check whether the communication change preserves correctness and improves the end-to-end runtime on the 12-rank CPU cluster.
+This is an additional optimization experiment and is not used for the official input-size selection or the official speedup result. The official rubric numbers remain the \(N=600\) workload at 123.667 seconds (Section~\ref{sec:input-size-selection}) and the 2.662x wall-clock speedup at \(P=12\) (Section~\ref{sec:speedup}). This branch keeps the same static task mapping and YOLO inference logic, but replaces the blocking result collection with a two-phase non-blocking gather. The purpose is only to check whether the communication change preserves correctness and how far it can further reduce end-to-end runtime on the 12-rank CPU cluster.
 
 \begin{table}[H]
 \centering
@@ -241,16 +241,16 @@ Measurement & Main result & Interpretation \\
 \midrule
 Correctness & Passed & Serial and MPI outputs match, so non-blocking collection does not change bounding boxes or final counts. \\
 Detector accuracy & MAE 8.35, RMSE 8.68 & YOLO undercounts crowded MOT17 frames: ground truth averages 16.21 people while prediction averages 7.86. This is a detector limitation, not an MPI error. \\
-Input-size run & 600 frames, 35.45 s & The optimized gather reduces end-to-end runtime compared with the earlier conservative benchmark. \\
+Optimization-branch runtime & 600 frames, 35.45 s & Runtime of this optimization branch only; it is not the official input-size benchmark, which stays at the 123.667 s blocking run in Section~\ref{sec:input-size-selection}. \\
 Granularity & 5x4 grid, idle gap 0.198 & Non-blocking transfer and the final placement keep the run below the 0.25 balance threshold, although fine tiling still creates many payloads and more merge work. \\
-Speedup & 3.342x at \(P=12\) & Runtime drops from 264.18 s at \(P=1\) to 79.06 s at \(P=12\), with efficiency about 0.28. \\
+Optimization-branch speedup & 3.342x at \(P=12\) & Speedup of this optimization branch only; the official speedup result stays at 2.662x (Section~\ref{sec:speedup}). Runtime drops from 264.18 s at \(P=1\) to 79.06 s at \(P=12\). \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 The non-blocking speedup trend is stronger than the earlier blocking-oriented benchmark: \(T_1=264.18\) s, \(T_2=230.92\) s, \(T_4=227.60\) s, \(T_8=121.85\) s, and \(T_{12}=79.06\) s. The largest jump happens between 4 and 8 ranks, where the workload begins to benefit more clearly from spreading inference across machines. The speedup is still sublinear because rank 0 must gather all detections and run global duplicate removal, and because the serial merge stage limits scaling according to Amdahl's law.
 
-In a few runs, the measured runtime without communication is slightly larger than the corresponding runtime with communication, especially at \(P=2\) and \(P=4\). This does not mean communication has negative cost. These measurements were collected from separate runs, so small inversions can come from system noise, background operating-system activity, cache state, and CPU scheduling variation. The report therefore treats these small differences as measurement noise rather than a change in the metric definition.
+In a few runs, the measured compute-oriented runtime is slightly larger than the corresponding runtime with communication, especially at \(P=2\) and \(P=4\). This does not mean communication has negative cost. Because the compute-oriented runtime is collected from a separate run rather than as \(T_{wall}-T_{comm}\), small inversions can come from system noise, background operating-system activity, cache state, and CPU scheduling variation. The report therefore treats these small differences as measurement noise rather than a change in the metric definition.
 
 \section{YOLO Parallel Correctness}
 This experiment verifies parallel correctness: after task assignment, MPI gathering, coordinate remapping, duplicate removal, and final counting, the MPI output should match the serial pipeline output.

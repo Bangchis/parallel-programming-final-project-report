@@ -115,8 +115,9 @@ the YOLO inference and local processing time of rank \(r\);
 \end{equation}
 the time rank \(r\) spends sending or receiving results; and
 \begin{equation}
-    T_{no\_comm}=T_{wall}-T_{comm}.
+    T_{compute},
 \end{equation}
+a compute-oriented runtime measured in a separate run where communication-related reporting is minimized. It is not computed as \(T_{wall}-T_{comm}\), so it should not be read as an exact decomposition of the wall-clock time.
 These metrics are necessary because speedup alone is not enough. A run can have many parallel tasks but still be slow if rank 0 spends too much time gathering detections, or if a slow machine receives too many tasks.
 
 \section{Load Balancing and Metrics}
