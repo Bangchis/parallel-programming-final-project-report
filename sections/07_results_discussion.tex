@@ -20,7 +20,7 @@ MPI tiled & 5x4 & 300 & 54.764 & 8.383 & 8.682 & 0.514 & 7.812 \\
 \end{tabularx}
 \end{table}
 
-Table~\ref{tab:accuracy} reports the official 300-frame runtimes for the baseline and tile-splitting configurations. The 1x1 baseline is not tile-parallel, so it cannot use the extra MPI work units created by spatial splitting and is slower than the 4x3 MPI tiled run despite having fewer detector calls. Among the MPI tiled configurations, runtime generally increases from 2x2 to 4x3 to 5x4 because each frame creates more tile tasks and rank 0 must merge more intermediate detections. This increase is not linear in the number of tiles: 2x2 uses fewer tasks, but each tile has a larger resolution and therefore the per-tile inference cost remains significant. The 2x2 configuration has the same MAE, RMSE, percent error, and predicted average count as the single-machine baseline, meaning moderate tiling preserves detector behavior on this subset. Finer grids slightly degrade accuracy: MAE rises to 8.223 for 4x3 and 8.383 for 5x4, while the predicted average count falls from 8.223 to 7.812. This suggests that aggressive tiling introduces border effects, reduced image context, and imperfect duplicate handling near tile boundaries.
+Table~\ref{tab:accuracy} reports the official 300-frame runtimes for the baseline and tile-splitting configurations. The 1x1 baseline is not tile-parallel, so it cannot use the extra MPI work units created by spatial splitting and is slower than the 4x3 MPI tiled run despite having fewer detector calls. Among the MPI tiled configurations, runtime generally increases from 2x2 to 4x3 to 5x4 because each frame creates more tile tasks and rank 0 must merge more intermediate detections. The 2x2 configuration has the same MAE, RMSE, percent error, and predicted average count as the single-machine baseline, meaning moderate tiling preserves detector behavior on this subset. Finer grids slightly degrade accuracy: MAE rises to 8.223 for 4x3 and 8.383 for 5x4, while the predicted average count falls from 8.223 to 7.812. This suggests that aggressive tiling introduces border effects, reduced image context, and imperfect duplicate handling near tile boundaries.
 
 \section{Input-Size Selection}\label{sec:input-size-selection}
 This experiment chooses the main workload size required by the course. Here, ``Frames'' means the number of video frames processed in one run, not the number of videos. The table should be read as input-size selection rather than a perfectly controlled scaling experiment, because the compact quick tests use a 4x3 grid while the longer runs use the final 5x4 grid.
@@ -79,7 +79,7 @@ Frames & \(P\) & Grid & Tasks & Runtime with comm. (s) & Compute-oriented (s) & 
 The time-per-task column shows that very small inputs have high overhead because startup, synchronization, and aggregation are amortized over too few tasks. The selected workload is \(N=600\) frames because it is the first long-sequence case whose 12-process wall-clock runtime, 123.667 seconds, satisfies the required 120--180 second range. The 1200-frame row is used as the \(2N\) speedup workload and uses weighted placement, so it should not be compared naively against the 600-frame row as if only the frame count changed.
 
 \section{Granularity and Load Balance}
-This experiment asks whether finer tile granularity creates a more balanced workload and how much communication it adds. The weighted placement keeps the idle-gap indicator at \(0.235\), within the 25 percent course criterion, but increasing the number of regions still increases task count and communication.
+This experiment asks whether finer tile granularity creates a more balanced workload and how much communication it adds. It uses a shorter 150-frame diagnostic run to compare tile grids under one placement; the official workload stays at \(N=600\) frames (Section~\ref{sec:input-size-selection}). The weighted placement keeps the idle-gap indicator at \(0.235\), within the 25 percent course criterion, but increasing the number of regions still increases task count and communication.
 
 \begin{table}[H]
 \centering
@@ -100,12 +100,12 @@ Grid & \(P\) & Tasks & Task/rank & Max comp. & Comm. & Comm/task & Idle gap & Ba
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.82\textwidth]{figures/yolo_per_rank_timing_stacked.png}
+\includegraphics[width=0.58\textwidth]{figures/yolo_per_rank_timing_stacked.png}
 \caption{Per-process timing breakdown for the granularity experiment. Each bar is one MPI process, with compute, communication, and idle time stacked in the same column.}
 \label{fig:granularity-rank-stacked}
 \end{figure}
 
-Increasing the tile grid increases the number of frame-tile tasks from 150 at 1x1 to 3000 at 5x4. This gives the scheduler more work units, but total communication also rises from 10.674 seconds to 51.790 seconds and the master must merge more intermediate detections. The idle-gap indicator remains 0.235 under the weighted placement, so the result supports two claims: weighted placement can keep the workload balanced, but finer granularity is not automatically faster because communication and post-processing overhead also increase. Figure~\ref{fig:granularity-rank-stacked} shows why the load-balance check must inspect process-level timing rather than only total runtime.
+Increasing the tile grid increases the number of frame-tile tasks from 150 at 1x1 to 3000 at 5x4, giving the scheduler more work units. However, total communication also rises from 10.674 to 51.790 seconds and the master must merge more intermediate detections. The idle-gap indicator remains 0.235 under the weighted placement, so weighted placement keeps the workload balanced while finer granularity is not automatically faster, because communication and post-processing overhead also grow.
 
 \section{Speedup and Efficiency}\label{sec:speedup}
 The speedup experiment uses the selected input size doubled to \(2N=1200\) frames and applies weighted static placement for the multi-rank runs. This keeps the process distribution consistent with the heterogeneous cluster: stronger machines receive more ranks, while the slower machine receives fewer ranks.
@@ -265,11 +265,12 @@ This experiment verifies parallel correctness: after task assignment, MPI gather
 Result & Schedule & Grid & \(P\) & Frames & Mismatch & Max err. & Mean err. \\
 \midrule
 Passed & Static & 4x3 & 12 & 30 & 0 & 0 & 0.000 \\
+Passed & Static & 5x4 & 12 & 30 & 0 & 0 & 0.000 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The MPI run has zero mismatched frames over the 30-frame verification sequence. Both the maximum count error and mean count error are zero, so the parallel pipeline exactly reproduces the serial pipeline for this tested configuration. This proves serial-versus-MPI consistency; it does not prove that YOLO is accurate against human ground truth, which is measured separately in the detector accuracy section.
+The MPI run has zero mismatched frames over the 30-frame sequence on both the 4x3 and the final 5x4 grid, with zero maximum and mean count error. The parallel pipeline therefore exactly reproduces the serial pipeline, including on the 5x4 grid of the selected workload. This proves serial-versus-MPI consistency; it does not prove that YOLO is accurate against human ground truth, which is measured separately in the detector accuracy section.
 
 \section{Summary of Findings}
 The measured YOLO results support the main task-parallel narrative. The implementation preserves serial output, reaches the required input-size runtime, shows measurable speedup, and demonstrates that task granularity and rank placement strongly affect performance. The strongest measured improvement in load balance comes from weighted static placement, which reduces the idle-gap indicator from 0.466 to 0.235.
